@@ -1538,7 +1538,7 @@ def _generated_report_policy_summary(
                 _, rollup_body = split_frontmatter(
                     rollup_path.read_text(encoding="utf-8", errors="replace")
                 )
-                rollup_links = set(extract_links(rollup_body))
+                rollup_links = set(extract_links(rollup_body, source_path=rollup))
 
         rule_violation_count = 0
         for rel_path in matched:

@@ -695,11 +695,16 @@ def test_summary_reports_generated_report_policy_violations(tmp_path: Path) -> N
     )
     write(
         tmp_path / "reports" / "index.md",
-        "---\ntype: index\nstatus: active\n---\n# Reports\n[[reports/advisor/good]]\n",
+        "---\ntype: index\nstatus: active\n---\n# Reports\n[[reports/advisor/good]]\n"
+        "[Weekly report](advisor/weekly.md)\n",
     )
     write(
         tmp_path / "reports" / "advisor" / "good.md",
         "---\ntype: report\nstatus: active\n---\n# Good Report\n",
+    )
+    write(
+        tmp_path / "reports" / "advisor" / "weekly.md",
+        "---\ntype: report\n---\n# Weekly Report\n",
     )
     write(tmp_path / "reports" / "advisor" / "missing-frontmatter.md", "# Missing FM\n")
     write(
@@ -717,7 +722,7 @@ def test_summary_reports_generated_report_policy_violations(tmp_path: Path) -> N
                 "path_glob": "reports/advisor/*.md",
                 "rollup": "reports/index.md",
                 "require_frontmatter": True,
-                "matched_count": 3,
+                "matched_count": 4,
                 "violation_count": 2,
             }
         ],
