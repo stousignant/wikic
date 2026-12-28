@@ -51,6 +51,21 @@ def load_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def load_candidate(path: Path) -> dict[str, Any]:
+    data = load_json(path)
+    if not isinstance(data, dict):
+        raise ValueError("candidate must be a JSON object")
+    return data
+
+
+def invalid_candidate(action: str, exc: ValueError) -> tuple[dict[str, Any], int]:
+    return {
+        "ok": False,
+        "action": action,
+        "error": {"code": "invalid_candidate", "message": str(exc)},
+    }, 2
+
+
 def candidate_path(vault: Path, candidate_id: str) -> Path:
     if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", candidate_id) is None:
         raise ValueError(candidate_id)
@@ -73,6 +88,8 @@ def candidate_path_or_none(vault: Path, candidate_id: str) -> Path | None:
 def unsafe_reason(vault: Path, target_path: str | None) -> str | None:
     if not target_path:
         return "missing_target_path"
+    if not isinstance(target_path, str):
+        return "unsafe_target_path"
     target = Path(target_path)
     if target.is_absolute():
         return "unsafe_target_path"
@@ -91,7 +108,7 @@ def unsafe_reason(vault: Path, target_path: str | None) -> str | None:
 def validate_candidate(vault: Path, path: Path) -> list[dict[str, Any]]:
     issues: list[dict[str, Any]] = []
     try:
-        data = load_json(path)
+        data = load_candidate(path)
     except Exception as exc:
         return [{"code": "invalid_json", "path": str(path), "message": str(exc)}]
     cid = data.get("id")
@@ -163,11 +180,15 @@ def show_candidate(vault: Path, candidate_id: str) -> tuple[dict[str, Any], int]
             "action": "review.show",
             "error": {"code": "candidate_missing", "message": candidate_id},
         }, 2
+    try:
+        data = load_candidate(path)
+    except ValueError as exc:
+        return invalid_candidate("review.show", exc)
     return {
         "ok": True,
         "action": "review.show",
         "vault": str(vault),
-        "candidate": load_json(path),
+        "candidate": data,
     }, 0
 
 
@@ -194,7 +215,10 @@ def accept_candidate(
             "action": "review.accept",
             "error": {"code": "candidate_missing", "message": candidate_id},
         }, 2
-    data = load_json(path)
+    try:
+        data = load_candidate(path)
+    except ValueError as exc:
+        return invalid_candidate("review.accept", exc)
     reason = unsafe_reason(vault, data.get("target_path"))
     if reason:
         return {

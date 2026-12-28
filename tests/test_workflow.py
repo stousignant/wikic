@@ -188,3 +188,34 @@ def test_doctor_can_require_canonical_vault_files(tmp_path: Path) -> None:
     payload = parse_json(result)
     missing = {issue["path"] for issue in payload["issues"] if issue["code"] == "WK003"}
     assert missing == {"SCHEMA.md", "log.md"}
+
+
+def test_malformed_candidates_are_reported_instead_of_crashing(tmp_path: Path) -> None:
+    vault = tmp_path / "vault"
+    cand_dir = vault / ".wikic" / "candidates"
+    cand_dir.mkdir(parents=True)
+    (cand_dir / "broken.json").write_text("{", encoding="utf-8")
+    (cand_dir / "listed.json").write_text("[]", encoding="utf-8")
+    (cand_dir / "numeric.json").write_text(
+        json.dumps({"id": "numeric", "target_path": 5, "content": "# Example\n"}),
+        encoding="utf-8",
+    )
+
+    lint = run_cli("lint", "--candidates", "--vault", str(vault), "--json")
+
+    assert lint.returncode == 1, lint.stderr
+    assert [issue["code"] for issue in parse_json(lint)["issues"]] == [
+        "invalid_json",
+        "invalid_json",
+        "unsafe_target_path",
+    ]
+    for candidate_id in ("broken", "listed"):
+        for command in (("show",), ("accept", "--dry-run")):
+            result = run_cli(
+                "review", command[0], candidate_id, *command[1:], "--vault", str(vault), "--json"
+            )
+            assert result.returncode == 2, result.stderr
+            assert parse_json(result)["error"]["code"] == "invalid_candidate"
+    accept = run_cli("review", "accept", "numeric", "--apply", "--vault", str(vault), "--json")
+    assert accept.returncode == 2, accept.stderr
+    assert parse_json(accept)["error"]["code"] == "unsafe_target_path"
