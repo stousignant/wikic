@@ -162,7 +162,7 @@ Safety constraints:
 
 ### `lint`
 
-`wikic lint --candidates` validates candidate shape and path safety.
+`wikic lint --candidates` validates candidate shape, path safety, and that the content can be saved as UTF-8.
 
 ## Development
 
