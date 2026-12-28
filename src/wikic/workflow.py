@@ -105,6 +105,17 @@ def unsafe_reason(vault: Path, target_path: str | None) -> str | None:
     return None
 
 
+def content_reason(content: Any) -> str | None:
+    if not isinstance(content, str) or not content:
+        return "missing_content"
+    try:
+        content.encode("utf-8")
+    except UnicodeEncodeError:
+        # JSON can escape lone surrogates that no UTF-8 file can hold.
+        return "unencodable_content"
+    return None
+
+
 def validate_candidate(vault: Path, path: Path) -> list[dict[str, Any]]:
     issues: list[dict[str, Any]] = []
     try:
@@ -119,8 +130,9 @@ def validate_candidate(vault: Path, path: Path) -> list[dict[str, Any]]:
     reason = unsafe_reason(vault, data.get("target_path"))
     if reason:
         issues.append({"code": reason, "path": str(path), "target_path": data.get("target_path")})
-    if not isinstance(data.get("content"), str) or not data.get("content"):
-        issues.append({"code": "missing_content", "path": str(path)})
+    reason = content_reason(data.get("content"))
+    if reason:
+        issues.append({"code": reason, "path": str(path)})
     return issues
 
 
@@ -226,11 +238,13 @@ def accept_candidate(
             "action": "review.accept",
             "error": {"code": reason, "message": f"Unsafe target_path: {data.get('target_path')}"},
         }, 2
-    if not isinstance(data.get("content"), str) or not data["content"]:
+    # Check before writing: opening the target for writing already empties it.
+    reason = content_reason(data.get("content"))
+    if reason:
         return {
             "ok": False,
             "action": "review.accept",
-            "error": {"code": "missing_content", "message": candidate_id},
+            "error": {"code": reason, "message": f"{reason}: {candidate_id}"},
         }, 2
 
     target = vault / data["target_path"]

@@ -219,3 +219,29 @@ def test_malformed_candidates_are_reported_instead_of_crashing(tmp_path: Path) -
     accept = run_cli("review", "accept", "numeric", "--apply", "--vault", str(vault), "--json")
     assert accept.returncode == 2, accept.stderr
     assert parse_json(accept)["error"]["code"] == "unsafe_target_path"
+
+
+def test_unencodable_content_is_rejected_without_touching_the_page(tmp_path: Path) -> None:
+    vault = tmp_path / "vault"
+    cand_dir = vault / ".wikic" / "candidates"
+    cand_dir.mkdir(parents=True)
+    page = vault / "page.md"
+    page.write_text("# Keep me\n", encoding="utf-8")
+    candidate = cand_dir / "surrogate.json"
+    candidate.write_text(
+        json.dumps({"id": "surrogate", "target_path": "page.md", "content": "# New \ud800\n"}),
+        encoding="utf-8",
+    )
+
+    lint = run_cli("lint", "--candidates", "--vault", str(vault), "--json")
+
+    assert lint.returncode == 1, lint.stderr
+    assert [issue["code"] for issue in parse_json(lint)["issues"]] == ["unencodable_content"]
+    for mode in ("--dry-run", "--apply"):
+        result = run_cli("review", "accept", "surrogate", mode, "--vault", str(vault), "--json")
+        assert result.returncode == 2, result.stderr
+        assert parse_json(result)["error"]["code"] == "unencodable_content"
+    plain = run_cli("review", "accept", "surrogate", "--apply", "--vault", str(vault))
+    assert "unencodable_content" in plain.stdout + plain.stderr
+    assert page.read_text(encoding="utf-8") == "# Keep me\n"
+    assert candidate.exists()
